@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GGPENTA 미니미 오피스</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Noto+Sans+KR:wght@400;500;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 레트로 게임처럼 귀엽지만, 보고 내용은 정직한 업무 관제실.
+   IDEA: 도트 그래픽 사무실 게임 화면. 미니미가 벽과 책상을 피해 걸어 다니며 일한다.
+   PICTURE: 384x240 도트 캔버스를 크게 확대한 사무실 평면도. 대표실·데이터실·회의실·탕비실·업무 공간.
+   COLOUR and TYPE: 밤의 보라 남색 + 원목 바닥 + 코랄 포인트. 두 테마 공통 팔레트. Press Start 2P(영문·숫자), Do Hyeon(한글 제목), Noto Sans KR(본문).
+   LAYOUT: 왼쪽 게임 화면, 오른쪽 픽셀 테두리 업무 패널. 900px 아래에서는 쌓이고, 작은 화면에선 게임 화면만 가로 스크롤. */
+:root{color-scheme:dark;--bg:#1b1726;--panel:#28203a;--field:#1f1930;--ink:#f6eedf;--mute:#b9adcf;--line:#4a3d5c;--acc:#ff6b57;--ok:#5ee08a;--warn:#ffc857;--bad:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip}
+.dh{font-family:"Do Hyeon","Noto Sans KR",sans-serif;font-weight:400}
+.px{box-shadow:0 -3px 0 0 var(--line),0 3px 0 0 var(--line),-3px 0 0 0 var(--line),3px 0 0 0 var(--line)}
+button,input,select{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:16px max(2vw,14px) 12px}
+.top h1{margin:0;font:400 18px/1.4 "Press Start 2P",monospace;color:var(--warn);text-shadow:3px 3px 0 #000}
+.top h1 small{display:block;font:15px "Do Hyeon",sans-serif;color:var(--mute);text-shadow:none;margin-top:4px}
+.clock{font:400 12px/1.6 "Press Start 2P",monospace;white-space:nowrap;color:var(--ok)}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin-left:auto}
+.st{background:var(--panel);padding:5px 10px;font-size:13px;white-space:nowrap}
+.st b{font-size:15px}.need{color:var(--warn)}.okc{color:var(--ok)}.badc{color:var(--bad)}
+</style>
+<header class="top">
+  <h1>GGPENTA MINIMI OFFICE<small>연결판 · 선수 문답 읽기 전용 · 기존 운영 페이지는 변경하지 않음</small></h1>
+  <div class="clock" id="clock">KST --:--</div>
+  <div class="stats" id="stats"></div>
+</header>
+
+<style>
+.wrap{display:flex;gap:20px;padding:10px max(2vw,14px) 24px;align-items:flex-start}
+.stagebox{flex:1.7;position:sticky;top:10px}
+.scroller{overflow-x:auto;padding:4px}
+.stage{position:relative;width:100%;aspect-ratio:384/240;background:#2a2236}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;cursor:pointer}
+.ov{position:absolute;inset:0;pointer-events:none}
+.lbl{position:absolute;font:13px "Do Hyeon",sans-serif;color:#fff;background:rgba(27,23,38,.78);padding:0 6px;white-space:nowrap}
+.tag{position:absolute;transform:translate(-50%,0);font:12px/1.3 "Do Hyeon",sans-serif;color:#2a1f2e;background:#fff4e0;padding:0 4px;white-space:nowrap;box-shadow:0 2px 0 #2a1f2e}
+.tag.boss{background:var(--acc);color:#fff}
+.bub{position:absolute;transform:translate(-50%,-100%);background:#fff;color:#2a1f2e;font:13px/1.35 "Noto Sans KR";font-weight:500;padding:5px 8px;width:max-content;max-width:200px;opacity:0;transition:opacity .15s;z-index:3;box-shadow:0 -2px 0 #2a1f2e,0 2px 0 #2a1f2e,-2px 0 0 #2a1f2e,2px 0 0 #2a1f2e}
+.bub.on{opacity:1}
+.bub::after{content:"";position:absolute;left:50%;bottom:-8px;width:6px;height:6px;margin-left:-3px;background:#fff;box-shadow:0 2px 0 #2a1f2e,-2px 0 0 #2a1f2e,2px 0 0 #2a1f2e}
+.note{font-size:13px;color:var(--mute);margin:12px 4px 0}
+@media(max-width:700px){.stage{min-width:640px}}
+</style>
+<main class="wrap">
+<section class="stagebox">
+  <div class="scroller"><div class="stage px" id="stage">
+    <canvas id="cv" width="384" height="240" aria-label="미니미 사무실 도트 화면"></canvas>
+    <div class="ov" id="ov">
+      <span class="lbl" style="left:1.5%;top:40%">대표실</span>
+      <span class="lbl" style="left:80%;top:42%">데이터실</span>
+      <span class="lbl" style="left:1.5%;top:92.5%">회의실</span>
+      <span class="lbl" style="left:92%;top:92.5%;transform:translateX(-100%)">탕비실</span>
+      <span class="lbl" style="left:40%;top:92.5%">업무 공간</span>
+    </div>
+  </div></div>
+  <p class="note">미니미를 누르면 자기소개를 하러 옵니다. 명령을 내리면 담당 미니미가 데이터실을 확인한 뒤 대표님 자리로 보고하러 옵니다. 저녁 7시가 지나면 창밖이 밤으로 바뀌어요.</p>
+</section>
+
+<style>
+.panel{flex:1;max-width:440px;background:var(--panel);display:flex;flex-direction:column;min-height:560px;margin-top:4px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;padding:10px;border-bottom:3px solid var(--line)}
+.tabs button{flex:1 1 auto;min-height:40px;border:0;background:var(--field);padding:6px 8px;font:16px "Do Hyeon",sans-serif;white-space:nowrap}
+.tabs button[aria-selected=true]{background:var(--warn);color:#2a1f2e;box-shadow:inset -3px -3px 0 rgba(0,0,0,.25)}
+.pane{display:none;padding:12px;overflow:auto;max-height:72vh}.pane.on{display:block}
+.live{background:var(--field);padding:10px 12px;margin:2px 2px 14px;font-size:14px}
+.live form{display:flex;gap:8px;margin-top:8px}.live input{min-height:40px}
+.live details{margin-top:8px}.live summary{cursor:pointer;color:var(--mute);font-size:13px}
+.exl{display:flex;flex-wrap:wrap;gap:6px 12px;margin-top:6px;font-size:13px}.exl label{display:flex;gap:4px;align-items:center;color:var(--ink);margin:0}
+.exl input{min-height:auto;width:auto;box-shadow:none}
+.msgs{display:flex;flex-direction:column;gap:10px;min-height:300px;max-height:52vh;overflow:auto;padding:4px}
+.m{max-width:88%;padding:8px 11px;white-space:pre-wrap;font-size:14px}
+.m.me{align-self:flex-end;background:var(--acc);color:#fff}
+.m.ag{align-self:flex-start;background:var(--field);box-shadow:0 0 0 2px var(--line)}
+.m .who{display:block;font:15px "Do Hyeon",sans-serif;margin-bottom:2px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.chips button{border:0;background:var(--field);box-shadow:0 0 0 2px var(--line);padding:6px 10px;font-size:13px;min-height:34px}
+.chips button:hover{box-shadow:0 0 0 2px var(--warn)}
+form.cmd{display:flex;gap:8px}
+input,select{min-height:44px;border:0;background:var(--field);box-shadow:inset 0 0 0 2px var(--line);padding:8px 10px;font-size:16px;width:100%}
+.btn{min-height:44px;border:0;background:var(--acc);color:#fff;font:17px "Do Hyeon",sans-serif;padding:0 16px;white-space:nowrap;box-shadow:inset -3px -3px 0 rgba(0,0,0,.3)}
+.btn:active{box-shadow:inset 3px 3px 0 rgba(0,0,0,.3)}
+.btn.ghost{background:var(--field);color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+.btn.sm{min-height:34px;padding:0 10px;font-size:14px}
+.row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:2px dashed var(--line)}
+.row:last-child{border-bottom:0}
+.dot{width:14px;height:14px;flex:none}
+.grow{flex:1}.sub{color:var(--mute);font-size:13px}
+.pill{font-size:12px;padding:1px 7px;white-space:nowrap;box-shadow:0 0 0 2px currentColor}
+.warnbox{background:#3a2f22;box-shadow:0 0 0 2px #6b5426;padding:9px 11px;font-size:13px;margin:2px 2px 14px}
+.time{font:400 11px "Press Start 2P",monospace;width:86px;min-height:36px;padding:4px}
+.sw{width:46px;height:26px;border:0;background:var(--line);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;background:#fff;transition:left .12s}
+.sw[aria-checked=true]{background:var(--ok)}.sw[aria-checked=true]::after{left:23px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+label{font-size:13px;color:var(--mute);display:block;margin-top:8px}
+h2{font:20px "Do Hyeon",sans-serif;margin:8px 0 6px;color:var(--warn)}
+pre.rep{white-space:pre-wrap;background:var(--field);padding:10px;font:13px/1.5 "Noto Sans KR"}
+a{color:#8fd4ff}
+@media(max-width:900px){.wrap{flex-direction:column}.stagebox{position:static;width:100%}.panel{max-width:none;width:100%}}
+</style>
+<section class="panel px" aria-label="업무 패널">
+  <div class="tabs" role="tablist" id="tabs">
+    <button role="tab" data-t="cmd" aria-selected="true">업무 명령</button>
+    <button role="tab" data-t="staff" aria-selected="false">직원</button>
+    <button role="tab" data-t="auto" aria-selected="false">자동화</button>
+    <button role="tab" data-t="prog" aria-selected="false">프로그램</button>
+    <button role="tab" data-t="log" aria-selected="false">승인·기록</button>
+  </div>
+  <div class="pane on" id="p-cmd">
+    <div class="live px" id="live"></div>
+    <div class="msgs" id="msgs" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="cmd" id="cmdf"><input id="cmdi" placeholder="오늘 선수 문답 참여율 알려줘" autocomplete="off" aria-label="업무 명령"><button class="btn">지시</button></form>
+  </div>
+  <div class="pane" id="p-staff"><p style="margin:2px 2px 10px"><button class="btn" id="rname" type="button">이름 랜덤으로 바꾸기</button></p><div id="staff"></div></div>
+  <div class="pane" id="p-auto">
+    <div class="warnbox">지금은 <b>테스트 모드</b>입니다. 외부 작업은 실행하지 않고 미니미가 동작만 기록합니다. 예약 실행은 <b>이 화면이 열려 있을 때만</b> 일어납니다. PC가 꺼져 있어도 돌게 하려면 클라우드 실행기(GitHub Actions 등) 연결이 다음 단계입니다.</div>
+    <div id="jobs"></div>
+  </div>
+  <div class="pane" id="p-prog">
+    <div class="warnbox">URL만 등록하면 <b>바로가기</b>일 뿐이며 데이터 조회는 되지 않습니다. 읽기 전용 연결(B~E)은 실제 검증 전까지 '연결 필요'로 표시됩니다.</div>
+    <div id="progs"></div>
+    <h2>프로그램 추가</h2>
+    <form id="pf">
+      <div class="grid2">
+        <div><label for="pn">이름</label><input id="pn" required></div>
+        <div><label for="pc">분류</label><select id="pc"></select></div>
+      </div>
+      <label for="pu">URL</label><input id="pu" type="url" placeholder="https://">
+      <label for="pt">연결 유형</label>
+      <select id="pt"><option value="A">A. URL 바로가기</option><option value="B">B. 읽기 전용 데이터 연동</option><option value="C">C. API 연동</option><option value="D">D. 자동화 실행 연동</option><option value="E">E. 개발·배포 관리 연동</option></select>
+      <label for="pd">설명</label><input id="pd">
+      <p><button class="btn">등록</button> <button type="button" class="btn ghost" id="pcancel" hidden>수정 취소</button></p>
+    </form>
+  </div>
+  <div class="pane" id="p-log">
+    <h2>승인 대기</h2><div id="apprs"></div>
+    <h2>보고서</h2><div id="reps"></div>
+    <h2>실행 기록</h2><div id="logs"></div>
+  </div>
+</section>
+</main>
+
+<script type="module">
+import {computeDay,summarizeDays,periodFor,datesBetween,pctText,SESSIONS,SESSION_KO,weekday} from './js/stats.js';
+import {FIREBASE_CONFIG} from './js/config.js';
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait=ms=>new Promise(r=>setTimeout(r,RM?Math.min(ms,300):ms));
+const W=384,H=240,pct=(v,m)=>(v/m*100)+'%';
+
+// ---------- 도트 스프라이트 ----------
+const BASE=["...oooooo...","..ohhhhhho..",".ohhhhhhhho.",".ohhhhhhhho.",".ohssssssho.",".osesssseso.",".osesssseso.",".obssssssbo.","..osssssso..","...owccwo...",".occcccccco.",".occcccccco.",".sdccccccds.","..oddddddo..","..oppppppo.."];
+const LEG={A:["..opp..ppo..","..opp..ppo..","..okk..kko.."],B:["..opp..ppo..",".opp....ppo.",".okk....kko."]};
+const shade=h=>{const n=parseInt(h.slice(1),16);return'#'+[n>>16,n>>8&255,n&255].map(v=>Math.round(v*.7).toString(16).padStart(2,'0')).join('')};
+function mk(c,h){const pal={o:'#2a1f2e',h,s:'#ffd8b5',e:'#2a1f2e',b:'#ff9e8f',w:'#fff4e0',c,d:shade(c),p:'#3b3f58',k:'#1f1a24'},out={};
+  for(const f of['A','B']){const cvs=document.createElement('canvas');cvs.width=12;cvs.height=18;const x=cvs.getContext('2d');
+    [...BASE,...LEG[f]].forEach((r,j)=>[...r.padEnd(12,'.').slice(0,12)].forEach((ch,i)=>{if(pal[ch]){x.fillStyle=pal[ch];x.fillRect(i,j,1,1)}}));out[f]=cvs}
+  return out}
+
+// ---------- 직원 ----------
+const DX=[134,194,254],DY=[54,106,158];
+const AG=[
+ ['a1','01','한별','선수관리','#ff7a59','#3a2a20','문답 참여율·미입력 선수·반복 문제·목표 추적'],
+ ['a2','02','지호','훈련분석','#3b8fe8','#1d1d1d','수영 거리·펜싱·레이저런 훈련량 집계'],
+ ['a3','03','소율','체중관리','#36b37e','#6b4226','월간 최고·최저·평균, 측정 누락, 급변 확인 요청'],
+ ['a4','04','태민','경기분석','#9b7bf2','#2a2a2a','대회 기록·개인 최고·목표 달성률'],
+ ['a5','05','우진','시스템관리','#5b6b7e','#111111','접속 검사·연결 상태·무결성 확인'],
+ ['a6','06','예린','행정업무','#f0b429','#4a2f1d','일일·주간·월간 보고서 초안'],
+ ['a7','07','시우','일정관리','#1fb5b0','#2b1b12','훈련·대회·행정 일정, 자동화 일정'],
+ ['a8','08','나래','콘텐츠','#ec5fa4','#c76b2e','PLAYPROOF KR·펄스파이어런 콘텐츠 관리'],
+ ['a9','09','건우','개발관리','#6c7ae0','#2a1f2e','오류 원인 분석·수정 코드·배포 후보(승인 필요)']
+].map(([id,no,name,role,c,h,skill],i)=>({id,no,name,role,c,h,skill,dx:DX[i%3],top:DY[Math.floor(i/3)]}));
+const byId=id=>AG.find(a=>a.id===id);
+const BOSS={x:44,y:66,seated:true,path:[],flip:false,spr:mk('#ff6b57','#2a1f2e'),ph:.3};
+const P={boss:[44,92],appr:[104,94],data:[340,88],coffee:[336,168],sofa:[332,210],cooler:[278,214],
+  meet:[[12,184],[28,170],[44,170],[60,170],[76,184],[60,210],[44,210],[28,210],[12,206]]};
+
+// ---------- 길찾기 (8px 격자) ----------
+const WALLS=[[86,32,6,56],[86,104,6,10],[0,112,92,6],[0,138,92,6],[86,138,6,22],[86,176,6,64],[296,32,6,64],[296,112,6,8],[296,118,88,6],[296,138,88,6],[296,138,6,30],[296,184,6,56]];
+const FURN=[[22,58,44,16],[68,34,14,20],[98,70,10,14],[20,176,48,22],[306,36,72,32],[310,146,52,12],[366,142,14,26],[310,218,44,14],[282,196,10,14],[100,36,10,14],[282,36,10,14],[100,222,10,14],...AG.map(a=>[a.dx-17,a.top,34,14])];
+const GW=48,GH=30,blk=new Uint8Array(GW*GH);
+[...WALLS,...FURN,[0,0,W,32]].forEach(([x,y,w,h])=>{for(let j=Math.floor(y/8);j<Math.ceil((y+h)/8);j++)for(let i=Math.floor(x/8);i<Math.ceil((x+w)/8);i++)if(i>=0&&j>=0&&i<GW&&j<GH)blk[j*GW+i]=1});
+const free=(i,j)=>i>=0&&j>=0&&i<GW&&j<GH&&!blk[j*GW+i];
+const freeAt=(x,y)=>free(Math.floor(x/8),Math.floor(y/8));
+function near(i,j){if(free(i,j))return[i,j];for(let r=1;r<12;r++)for(const[a,b]of[[0,-r],[0,r],[-r,0],[r,0],[-r,-r],[r,-r],[-r,r],[r,r]])if(free(i+a,j+b))return[i+a,j+b];return[i,j]}
+function astar(s,g){const key=(i,j)=>j*GW+i,G=new Map([[key(...s),0]]),F=new Map(),came=new Map(),open=[s],hh=(i,j)=>Math.max(Math.abs(i-g[0]),Math.abs(j-g[1]));
+  F.set(key(...s),hh(...s));
+  while(open.length){let bi=0;for(let k=1;k<open.length;k++)if(F.get(key(...open[k]))<F.get(key(...open[bi])))bi=k;
+    const cur=open.splice(bi,1)[0],ck=key(...cur);
+    if(cur[0]===g[0]&&cur[1]===g[1]){const out=[cur];let k=ck;while(came.has(k)){k=came.get(k);out.unshift([k%GW,Math.floor(k/GW)])}return out}
+    for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]){const ni=cur[0]+a,nj=cur[1]+b;
+      if(!free(ni,nj)||(a&&b&&(!free(cur[0]+a,cur[1])||!free(cur[0],cur[1]+b))))continue;
+      const nk=key(ni,nj),ng=G.get(ck)+(a&&b?1.41:1);
+      if(ng<(G.get(nk)??1e9)){G.set(nk,ng);F.set(nk,ng+hh(ni,nj));came.set(nk,ck);if(!open.some(o=>o[0]===ni&&o[1]===nj))open.push([ni,nj])}}}
+  return[s,g]}
+function los(p,q){const d=Math.hypot(q[0]-p[0],q[1]-p[1]),n=Math.ceil(d/3);for(let k=1;k<n;k++){const t=k/n;if(!freeAt(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t))return false}return true}
+function route(from,to,via){const pre=[],post=[];let s=from;
+  const fc=[Math.floor(s[0]/8),Math.floor(s[1]/8)];
+  if(!free(...fc)){const ap=near(fc[0],fc[1]-2);s=[ap[0]*8+4,ap[1]*8+4];pre.push(s)}
+  let tgt=via||to;if(via)post.push(to);
+  const gc=near(Math.floor(tgt[0]/8),Math.floor(tgt[1]/8));
+  const cells=astar(near(Math.floor(s[0]/8),Math.floor(s[1]/8)),gc).map(([i,j])=>[i*8+4,j*8+4]);
+  if(freeAt(...tgt))cells[cells.length-1]=tgt;
+  const pts=[s,...cells],sm=[];let i=0;
+  while(i<pts.length-1){let j=pts.length-1;while(j>i+1&&!los(pts[i],pts[j]))j--;sm.push(pts[j]);i=j}
+  return[...pre,...sm,...post]}
+
+// ---------- 캔버스 ----------
+const cv=$('#cv'),cx=cv.getContext('2d');cx.imageSmoothingEnabled=false;
+const bg=document.createElement('canvas');bg.width=W;bg.height=H;const g=bg.getContext('2d');
+const R=(c,x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),w,h)};
+function plant(x,y){R(g,x+1,y+8,8,6,'#c4683f');R(g,x+1,y+8,8,1,'#e08a5c');R(g,x+2,y+2,6,6,'#3fa36b');R(g,x,y+4,4,4,'#4cb77a');R(g,x+6,y+3,4,4,'#4cb77a');R(g,x+3,y,4,3,'#56c486')}
+function wall(x,y,w,h){R(g,x,y,w,h,'#4a3d5c');R(g,x,y,w,2,'#7a68a0')}
+function drawBg(night){
+  R(g,0,32,W,208,'#c99a62');
+  for(let y=32,r=0;y<H;y+=8,r++){R(g,0,y+7,W,1,'#b3824d');for(let x=(r%2)*24;x<W;x+=48)R(g,x,y,1,7,'#b3824d')}
+  R(g,6,38,76,72,'#8b6aa3');R(g,8,40,72,68,'#6d4c7d');for(let x=12;x<76;x+=8){R(g,x,42,4,2,'#8b6aa3');R(g,x,104,4,2,'#8b6aa3')}
+  for(let iy=0;iy<12;iy++)for(let ix=0;ix<11;ix++)R(g,ix*8,144+iy*8,8,8,(ix+iy)%2?'#a9bccd':'#9cb1c4');
+  R(g,302,32,82,86,'#353c4a');for(let y=32;y<118;y+=8)R(g,302,y,82,1,'#414a5b');for(let x=302;x<W;x+=8)R(g,x,32,1,86,'#414a5b');
+  for(let iy=0;iy<12;iy++)for(let ix=0;ix<11;ix++)R(g,302+ix*8,144+iy*8,8,8,(ix+iy)%2?'#efe3cf':'#ddcbb0');
+  R(g,0,0,W,32,'#5b4b6e');R(g,0,0,W,3,'#463a58');R(g,0,27,W,5,'#3d3150');R(g,0,26,W,1,'#76649a');
+  for(const x of[116,176,236]){R(g,x,5,40,19,'#3d3150');R(g,x+2,7,36,15,night?'#1f2a55':'#8fd4ff');R(g,x+19,7,2,15,'#3d3150');
+    if(night){R(g,x+6,10,1,1,'#fff');R(g,x+29,14,1,1,'#fff');R(g,x+12,17,1,1,'#ffe9a8');R(g,x+31,9,2,2,'#fff6c9')}
+    else{R(g,x+5,9,2,2,'#c9ecff');R(g,x+7,11,2,2,'#c9ecff');R(g,x+25,9,2,2,'#c9ecff');R(g,x+27,11,2,2,'#c9ecff')}
+    R(g,x-1,23,42,2,'#e8dcc8')}
+  R(g,8,6,76,1,'#e8dcc8');['#3b8fe8','#ffd166','#2a1f2e','#36b37e','#ff6b57'].forEach((c,i)=>{for(let r=0;r<5;r++)R(g,12+i*15+r,7+r,9-2*r,1,c)});
+  R(g,312,7,60,16,'#262b36');R(g,314,9,56,12,'#1b1f27');for(let k=0;k<6;k++)R(g,317+k*9,12,6,6,k%3?'#2f8f5a':'#45d483');
+  WALLS.forEach(w=>wall(...w));
+  R(g,68,34,14,20,'#6e4a2e');['#ff7a59','#3b8fe8','#ffd166','#36b37e','#9b7bf2'].forEach((c,i)=>{R(g,70+i*2,36,2,7,c);R(g,70+((i+2)%5)*2,45,2,7,c)});R(g,68,43,14,1,'#4a3020');
+  R(g,98,74,10,10,'#d94a3d');R(g,98,74,10,2,'#ff7062');R(g,100,78,6,1,'#2a1f2e');R(g,102,84,2,6,'#5a4a3a');
+  R(g,20,176,48,18,'#b88356');R(g,20,176,48,1,'#d39d6c');R(g,20,194,48,4,'#8a5c38');R(g,28,181,8,6,'#fff');R(g,48,183,10,5,'#fff');R(g,50,184,6,1,'#3b8fe8');
+  P.meet.forEach(([x,y])=>R(g,x-5,y-3,10,5,'#5b4b6e'));
+  for(let k=0;k<4;k++){const x=308+k*18;R(g,x,36,16,32,'#262b36');R(g,x,36,16,1,'#4a5263');for(let r=0;r<4;r++)R(g,x+10,41+r*7,4,1,'#3a4150')}
+  R(g,310,146,52,12,'#d8c3a5');R(g,310,146,52,1,'#ecdcc2');R(g,310,155,52,3,'#b49a78');
+  R(g,316,135,12,13,'#3a3f45');R(g,318,138,8,3,'#9de0b8');R(g,320,144,4,3,'#fff');R(g,338,142,4,4,'#fff');R(g,344,142,4,4,'#ff9e8f');
+  R(g,366,142,14,26,'#e8eef2');R(g,366,154,14,1,'#b9c3cc');R(g,377,146,1,5,'#8a96a0');R(g,377,158,1,6,'#8a96a0');
+  R(g,310,218,44,14,'#e07a5f');R(g,310,218,44,3,'#f19a80');R(g,312,222,19,6,'#f19a80');R(g,333,222,19,6,'#f19a80');R(g,310,229,44,3,'#b85a43');
+  R(g,282,196,10,14,'#dfe8ee');R(g,282,192,10,6,'#8fd4ff');R(g,285,203,4,2,'#3b8fe8');
+  plant(100,34);plant(282,34);plant(100,222);plant(282,222)}
+let night=null;const nightNow=()=>{const h=kst().h;return h>=19||h<6};
+function drawDesk(a,t){const x=a.dx,y=a.top;
+  R(cx,x-17,y,34,10,'#c08f5f');R(cx,x-17,y,34,1,'#d9a874');R(cx,x-17,y+10,34,4,'#8c6440');R(cx,x-17,y+13,34,1,'#6b4a2e');
+  R(cx,x-16,y-8,12,10,'#3b404b');R(cx,x-15,y-7,10,8,'#4d5361');R(cx,x-11,y+2,3,2,'#2b2f36');
+  if(a.seated){const on=Math.floor(t/300)%2;R(cx,x-17,y-7,1,8,on?'#8ff0ff':'#5bc6e0');R(cx,x-4,y-7,1,8,on?'#5bc6e0':'#8ff0ff')}
+  R(cx,x+1,y+3,10,3,'#ece4d6');R(cx,x+1,y+3,10,1,'#fff');R(cx,x+13,y+2,3,4,'#fff');R(cx,x+13,y+2,3,1,a.c);R(cx,x-4,y+11,8,2,a.c)}
+function drawBossDesk(){R(cx,22,58,44,12,'#94603a');R(cx,22,58,44,1,'#b37a4c');R(cx,22,70,44,4,'#5e3c24');R(cx,26,51,12,9,'#c9ccd6');R(cx,27,52,10,7,'#e3e6ee');R(cx,50,61,10,3,'#ffd166');R(cx,56,59,6,5,'#fff')}
+function drawChar(a,t){const walk=a.path.length>0,f=walk&&Math.floor(t/150)%2?'B':'A',bob=walk?(f==='B'?-1:0):(a.seated&&Math.floor(t/240+a.ph*7)%2?1:0);
+  const x=Math.round(a.x),y=Math.round(a.y);
+  if(!a.seated)R(cx,x-5,y-1,10,2,'rgba(40,20,30,.3)');
+  if(a.flip){cx.save();cx.translate(x+6,0);cx.scale(-1,1);cx.drawImage(a.spr[f],0,y-18+bob);cx.restore()}else cx.drawImage(a.spr[f],x-6,y-18+bob)}
+
+// ---------- 미니미 상태 ----------
+const ov=$('#ov');
+function overlayFor(a,boss){const tag=document.createElement('span');tag.className='tag'+(boss?' boss':'');tag.textContent=boss?'대표님':a.name;
+  const bub=document.createElement('span');bub.className='bub';ov.append(tag,bub);a.tagEl=tag;a.bub=bub}
+overlayFor(BOSS,true);
+AG.forEach((a,i)=>{a.spr=mk(a.c,a.h);a.seat=[a.dx+5,a.top+8];a.ap=[a.dx+5,a.top-8];a.x=a.seat[0];a.y=a.seat[1];a.seated=true;a.path=[];a.busy=false;a.state='대기';a.last='-';a.chain=Promise.resolve();a.ph=i*.13;overlayFor(a)});
+function goTo(a,x,y,via){a.seated=false;return new Promise(r=>{a.path=route([a.x,a.y],[x,y],via);a.done=r})}
+const goDesk=a=>goTo(a,...a.seat,a.ap).then(()=>{a.seated=true});
+async function say(a,t,ms=1800){a.bub.textContent=t;a.bub.classList.add('on');await wait(ms);a.bub.classList.remove('on')}
+function queue(a,fn){a.chain=a.chain.then(async()=>{a.busy=true;a.state='작업 중';renderStaff();try{await fn()}catch(e){log(a,'시스템','실패',String(e))}a.busy=false;a.state='대기';renderStaff()});return a.chain}
+
+let lt=performance.now();
+function frame(t){const dt=Math.min(.05,(t-lt)/1000);lt=t;
+  const nn=nightNow();if(nn!==night){night=nn;drawBg(nn)}
+  for(const a of AG){if(a.path.length){const[tx,ty]=a.path[0],dx=tx-a.x,dy=ty-a.y,d=Math.hypot(dx,dy),sp=(RM?9999:44)*dt;
+      if(d<=sp){a.x=tx;a.y=ty;a.path.shift();if(!a.path.length){const r=a.done;a.done=null;r&&r()}}
+      else{a.x+=dx/d*sp;a.y+=dy/d*sp;if(Math.abs(dx)>.5)a.flip=dx<0}}}
+  cx.drawImage(bg,0,0);
+  for(let k=0;k<4;k++)for(let r=0;r<4;r++){const s=Math.floor(t/380+k*1.7+r*.9)%3;R(cx,311+k*18,40+r*7,2,2,s?'#45d483':'#1f5c3a');R(cx,315+k*18,40+r*7,2,2,(s+r)%3===0?'#ffd166':'#5a4a1e')}
+  const st=Math.floor(t/220)%4;R(cx,320+(st%2),131-st*2,1,1,'#ffffffcc');R(cx,323,129-((st+2)%4)*2,1,1,'#ffffff99');
+  const L=AG.map(a=>({y:a.top+14,d:()=>drawDesk(a,t)}));
+  L.push({y:66,d:()=>drawChar(BOSS,t)},{y:74,d:drawBossDesk});AG.forEach(a=>L.push({y:a.y,d:()=>drawChar(a,t)}));
+  L.sort((p,q)=>p.y-q.y).forEach(o=>o.d());
+  for(const a of[BOSS,...AG]){a.tagEl.style.left=pct(a.x,W);a.tagEl.style.top=pct(a.y+(a.seated?1:2),H);a.bub.style.left=pct(a.x,W);a.bub.style.top=pct(a.y-21,H)}
+  requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+cv.addEventListener('click',e=>{const b=cv.getBoundingClientRect(),wx=(e.clientX-b.left)/b.width*W,wy=(e.clientY-b.top)/b.height*H;
+  const a=AG.find(a=>Math.abs(wx-a.x)<8&&wy>a.y-20&&wy<a.y+4);
+  if(a)queue(a,async()=>{await goTo(a,...P.boss);await say(a,`${a.role} 담당 ${a.name}입니다! ${a.skill}을 맡고 있어요.`,2600);await goDesk(a)});
+  else if(Math.abs(wx-BOSS.x)<10&&wy>46&&wy<70)say(BOSS,'오늘도 다들 수고 많아요!',1800)});
+
+// 한가할 때 돌아다니기
+const IDLE=['커피 한 잔!','스트레칭 중','물 마시러 가요','잠깐 쉬어요','데이터 정리 끝'];
+setInterval(()=>{const freeA=AG.filter(a=>!a.busy&&!a.path.length);if(!freeA.length||Math.random()<.35)return;
+  const a=freeA[Math.floor(Math.random()*freeA.length)],r=Math.random();a.busy=true;
+  (async()=>{if(r<.3){await goTo(a,...P.coffee);await say(a,IDLE[Math.floor(Math.random()*IDLE.length)],1500)}
+    else if(r<.45){await goTo(a,...P.sofa);await say(a,'잠깐 쉬어요',1500)}
+    else if(r<.55){await goTo(a,...P.cooler);await say(a,'물 마시러 왔어요',1300)}
+    else{const b=AG[Math.floor(Math.random()*AG.length)];if(b!==a){await goTo(a,b.dx+23,b.top+6);await say(a,`${b.name}님, 잠깐 얘기해요`,1300)}}
+    await goDesk(a);a.busy=false})()},3200);
+
+// ---------- 저장 ----------
+const KEY='ggpenta-minimi-office-live-v1';let S={};
+try{S=JSON.parse(localStorage.getItem(KEY)||'{}')}catch(e){S={}}
+S.progs=S.progs||[
+ {id:'p1',name:'선수 페이지',url:'https://ggpentas2ul-coach.web.app/nationals-2026/',cat:'선수 문답',type:'A',desc:'기존 운영 페이지 (변경 금지)'},
+ {id:'p2',name:'지도자 페이지',url:'https://ggpentas2ul-coach.web.app/coach-modern/',cat:'선수 문답',type:'A',desc:'기존 운영 페이지 (변경 금지)'}];
+S.logs=S.logs||[];S.appr=S.appr||[];S.reps=S.reps||[];S.jobs=S.jobs||{};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const POOL=['가온','나린','다인','라온','루아','마음','바다','보람','새봄','서하','솔이','슬기','아라','유나','윤슬','이든','재희','주원','지안','찬이','채원','초롱','태오','하린','하준','한결','해솔','현우','호수','희망','도아','로이','미르','빛나','세움','시아','온유','예준','은호','은재'];
+function randomNames(){const pool=[...POOL];for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
+  S.names={};AG.forEach((a,i)=>S.names[a.id]=pool[i]);save()}
+function applyNames(){AG.forEach(a=>{a.name=(S.names&&S.names[a.id])||a.name;a.tagEl.textContent=a.name})}
+if(!S.names)randomNames();applyNames();
+
+// ---------- 한국시간 ----------
+const WD=['일','월','화','수','목','금','토'];
+function kst(d=new Date()){const p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(d).forEach(x=>p[x.type]=x.value);
+  const y=+p.year,mo=+p.month,dd=+p.day;return{y,mo,d:dd,h:+p.hour,mi:+p.minute,s:+p.second,wd:new Date(Date.UTC(y,mo-1,dd)).getUTCDay()}}
+const two=n=>String(n).padStart(2,'0');
+const stamp=()=>{const k=kst();return `${k.mo}/${k.d} ${two(k.h)}:${two(k.mi)}`};
+
+// ---------- 자동화 ----------
+const JOBS=[['j1','시스템 상태 확인','daily','06:00','a5','sys'],['j2','선수 훈련 전 질문 준비','daily','07:30','a1','data:선수 문답'],['j3','학교 조식 확인','weekday','07:50','a7','data:급식'],['j4','당일 업무 브리핑','daily','09:00','a6','report'],['j5','스포츠 콘텐츠 생성 업무','daily','12:00','a8','data:콘텐츠'],['j6','훈련일지 입력 상태 확인','daily','17:00','a2','data:훈련일지'],['j7','선수 문답 참여율 확인','daily','20:00','a1','data:선수 문답'],['j8','선수 답변 분석','daily','21:00','a1','data:선수 문답'],['j9','일일 코칭 보고서 작성','daily','22:00','a6','report'],['j10','데이터 백업·무결성 확인','daily','23:30','a5','sys'],['j11','주간 코칭 보고서','sun','08:00','a6','report'],['j12','월간 종합 분석','monthend','18:00','a6','report']]
+ .map(([id,name,rule,time,ag,task])=>({id,name,rule,time,ag,task}));
+const RULE={daily:'매일',weekday:'평일',sun:'매주 일요일',monthend:'매월 말일'};
+const jst=j=>S.jobs[j.id]=S.jobs[j.id]||{on:true,time:j.time,last:''};
+function dayOk(rule,y,mo,d){const w=new Date(Date.UTC(y,mo-1,d)).getUTCDay();
+  return rule==='daily'||(rule==='weekday'&&w>0&&w<6)||(rule==='sun'&&w===0)||(rule==='monthend'&&new Date(Date.UTC(y,mo-1,d+1)).getUTCDate()===1)}
+function nextRun(j){const k=kst(),[h,m]=jst(j).time.split(':').map(Number);
+  for(let i=0;i<40;i++){const dt=new Date(Date.UTC(k.y,k.mo-1,k.d+i)),y=dt.getUTCFullYear(),mo=dt.getUTCMonth()+1,d=dt.getUTCDate();
+    if(dayOk(j.rule,y,mo,d)&&(i>0||h*60+m>k.h*60+k.mi))return{label:(i===0?'오늘':i===1?'내일':`${mo}/${d}(${WD[dt.getUTCDay()]})`)+' '+jst(j).time,sort:i*1440+h*60+m}}
+  return{label:'-',sort:1e9}}
+function renderJobs(){$('#jobs').innerHTML=JOBS.map(j=>{const s=jst(j),a=byId(j.ag);return `<div class="row"><input class="time" type="time" value="${s.time}" data-jt="${j.id}" aria-label="${j.name} 시각">
+  <div class="grow"><b>${j.name}</b><div class="sub">${RULE[j.rule]} · <span style="color:${a.c}">■</span> ${a.name}(${a.role}) · 다음: ${nextRun(j).label}${s.last?' · 최근 '+esc(s.last):''}</div></div>
+  <button class="btn ghost sm" data-run="${j.id}">지금 실행</button><button class="sw" role="switch" aria-checked="${s.on}" data-on="${j.id}" aria-label="${j.name} 켜기"></button></div>`}).join('')}
+$('#jobs').addEventListener('click',e=>{const r=e.target.closest('[data-run]'),o=e.target.closest('[data-on]');
+  if(r)runJob(JOBS.find(j=>j.id===r.dataset.run),'수동');
+  if(o){const s=jst(JOBS.find(j=>j.id===o.dataset.on));s.on=!s.on;save();renderJobs();renderStats()}});
+$('#jobs').addEventListener('change',e=>{const t=e.target.closest('[data-jt]');if(t&&t.value){jst(JOBS.find(j=>j.id===t.dataset.jt)).time=t.value;save();renderJobs();renderStats()}});
+const running=new Set();
+function runJob(j,how){if(running.has(j.id)){post(byId(j.ag),`"${j.name}"은 이미 실행 중이라 중복 실행을 막았어요.`);return}
+  running.add(j.id);jst(j).last=stamp()+' '+how;save();renderJobs();
+  const a=byId(j.ag),tag=`[자동화·테스트·${how}] ${j.name}`;
+  const p=j.task==='sys'?sysCheck(a,tag):j.task==='report'?reportDraft(a,tag,j.name):dataTask(a,j.task.slice(5),tag);
+  p.finally(()=>running.delete(j.id))}
+setInterval(()=>{const k=kst(),now=`${two(k.h)}:${two(k.mi)}`,key=`${k.y}-${k.mo}-${k.d} ${now}`;
+  JOBS.forEach(j=>{const s=jst(j);if(s.on&&s.time===now&&dayOk(j.rule,k.y,k.mo,k.d)&&s.key!==key){s.key=key;save();runJob(j,'예약')}})},15000);
+
+// ---------- 기록 ----------
+function log(a,cmd,status,msg){S.logs.unshift({t:stamp(),ag:a?a.id:'',cmd,status,msg});S.logs=S.logs.slice(0,200);a&&(a.last=`${status} · ${cmd}`);save();renderLog();renderStats()}
+const SC={'성공':'okc','실패':'badc','연결 필요':'need','확인 불가':'need','승인 대기':'need','지원 안 함':'need','차단':'badc'};
+function renderLog(){
+  $('#logs').innerHTML=S.logs.length?S.logs.slice(0,60).map(l=>{const a=byId(l.ag);return `<div class="row"><span class="dot" style="background:${a?a.c:'#999'}"></span><div class="grow"><b>${esc(l.cmd)}</b><div class="sub">${esc(l.t)} · ${a?a.name:'오피스'} · ${esc(l.msg)}</div></div><span class="pill ${SC[l.status]||''}">${esc(l.status)}</span></div>`}).join(''):'<p class="sub">아직 실행 기록이 없습니다.</p>';
+  $('#apprs').innerHTML=S.appr.filter(x=>x.st==='대기').map(x=>`<div class="row"><div class="grow"><b>${esc(x.cmd)}</b><div class="sub">${esc(x.t)} · 위험: ${esc(x.risk)} · 영향: ${esc(x.impact)}</div></div><button class="btn sm" data-ok="${x.id}">승인</button><button class="btn ghost sm" data-no="${x.id}">거절</button></div>`).join('')||'<p class="sub">승인 대기 업무가 없습니다.</p>';
+  $('#reps').innerHTML=S.reps.length?S.reps.slice(0,10).map(r=>`<details class="row" style="display:block"><summary><b>${esc(r.title)}</b> <span class="sub">${esc(r.t)}</span></summary><pre class="rep">${esc(r.body)}</pre></details>`).join(''):'<p class="sub">생성된 보고서가 없습니다.</p>'}
+$('#apprs').addEventListener('click',e=>{const ok=e.target.closest('[data-ok]'),no=e.target.closest('[data-no]');const id=ok?ok.dataset.ok:no?no.dataset.no:null;if(!id)return;
+  const x=S.appr.find(v=>v.id===id);x.st=ok?'승인':'거절';const a=byId(x.ag);
+  log(a,x.cmd,ok?'연결 필요':'성공',ok?'승인 기록됨. 실제 실행은 실행 환경(배포·DB 권한) 연결 후 가능':'거절 처리됨');
+  post(a,ok?`승인 감사합니다. 다만 아직 실제 실행 권한이 연결되지 않아 "${x.cmd}"은 실행하지 않았어요. 승인 내역만 기록했습니다.`:`"${x.cmd}" 거절 처리했어요.`)});
+
+// ---------- 상단 현황 ----------
+function renderStats(){const k=kst();$('#clock').textContent=`${k.y}.${two(k.mo)}.${two(k.d)} ${two(k.h)}:${two(k.mi)}:${two(k.s)} KST`;
+  const links=S.progs.filter(p=>p.type==='A').length,on=JOBS.filter(j=>jst(j).on),nx=on.map(j=>({j,n:nextRun(j)})).sort((a,b)=>a.n.sort-b.n.sort)[0];
+  const err=S.logs.filter(l=>l.status==='실패').length,ap=S.appr.filter(x=>x.st==='대기').length;
+  $('#stats').innerHTML=`<span class="st px">데이터 연결 <b class="${LIVE.on?'okc':'need'}">${LIVE.on?1:0}</b> · 바로가기 <b>${links}</b></span><span class="st px">오늘 문답 ${LIVE.today?`전 <b class="okc">${pctText(LIVE.today.sessions.PRE.rate)}</b> · 후 <b class="okc">${pctText(LIVE.today.sessions.POST.rate)}</b>`:`<b class="need">${LIVE.on?'집계 전':'연결 필요'}</b>`}</span><span class="st px">자동화 <b>${on.length}</b>/12 · 다음 ${nx?esc(nx.j.name)+' '+nx.n.label:'없음'}</span><span class="st px">승인 대기 <b class="${ap?'need':''}">${ap}</b></span><span class="st px">오류 <b class="${err?'badc':''}">${err}</b></span>`}
+setInterval(renderStats,1000);
+
+// ---------- 직원 탭 ----------
+function renderStaff(){$('#staff').innerHTML=AG.map(a=>`<div class="row"><span class="dot" style="background:${a.c}"></span><div class="grow"><b>${a.no} ${a.name}</b> · ${a.role}<div class="sub">${a.skill}<br>최근: ${esc(a.last)}</div></div><span class="pill ${a.state==='대기'?'':'need'}">${a.state}</span></div>`).join('')}
+
+// ---------- 프로그램 ----------
+const CATS=['선수 문답','훈련일지','체중관리','경기 기록','일정','급식','콘텐츠','기타'];
+$('#pc').innerHTML=CATS.map(c=>`<option>${c}</option>`).join('');
+const TN={A:'바로가기',B:'읽기 전용',C:'API',D:'자동화 실행',E:'개발·배포'};
+let editing=null;
+function renderProgs(){$('#progs').innerHTML=`<div class="row"><div class="grow"><b>선수 문답 DB</b> <span class="sub">선수 문답 · B. 읽기 전용</span><div class="sub">dailyRecords · dailyDrafts · athleteProfiles · teamRestDays (지도자 로그인으로 읽기만)</div></div><span class="pill ${LIVE.on?'okc':'need'}">${LIVE.on?'연결됨':'로그인 필요'}</span></div>`+S.progs.map(p=>{const st=p.type==='A'?['바로가기만','']:['연결 필요','need'];
+  return `<div class="row"><div class="grow"><b>${esc(p.name)}</b> <span class="sub">${esc(p.cat)} · ${esc(p.type)}. ${TN[p.type]||''}</span><div class="sub">${esc(p.desc)}</div>${p.url?`<a href="${esc(p.url)}" target="_blank" rel="noopener" style="font-size:13px;overflow-wrap:anywhere">${esc(p.url)}</a>`:''}</div><span class="pill ${st[1]}">${st[0]}</span><button class="btn ghost sm" data-pe="${p.id}">수정</button><button class="btn ghost sm" data-pd="${p.id}">삭제</button></div>`}).join('')}
+$('#progs').addEventListener('click',e=>{const ed=e.target.closest('[data-pe]'),dl=e.target.closest('[data-pd]');
+  if(ed){const p=S.progs.find(x=>x.id===ed.dataset.pe);editing=p.id;$('#pn').value=p.name;$('#pu').value=p.url;$('#pc').value=p.cat;$('#pt').value=p.type;$('#pd').value=p.desc;$('#pcancel').hidden=false;$('#pn').focus()}
+  if(dl){if(dl.dataset.sure){S.progs=S.progs.filter(x=>x.id!==dl.dataset.pd);save();renderProgs();renderStats()}else{dl.dataset.sure=1;dl.textContent='한 번 더'}}});
+$('#pcancel').onclick=()=>{editing=null;$('#pf').reset();$('#pcancel').hidden=true};
+$('#pf').addEventListener('submit',e=>{e.preventDefault();const v={name:$('#pn').value.trim(),url:$('#pu').value.trim(),cat:$('#pc').value,type:$('#pt').value,desc:$('#pd').value.trim()};if(!v.name)return;
+  if(editing)Object.assign(S.progs.find(x=>x.id===editing),v);else S.progs.push({id:'p'+Date.now(),...v});
+  log(byId('a5'),`프로그램 ${editing?'수정':'등록'}: ${v.name}`,'성공',v.type==='A'?'바로가기로 등록':'등록됨. 데이터 연결은 검증 전이라 연결 필요');
+  editing=null;$('#pf').reset();$('#pcancel').hidden=true;save();renderProgs()});
+
+// ---------- 업무 ----------
+const msgs=$('#msgs');
+function post(a,t,me){const d=document.createElement('div');d.className='m '+(me?'me':'ag');d.innerHTML=me?esc(t):`<span class="who" style="color:${a?a.c:'var(--warn)'}">${a?a.name+' · '+a.role:'오피스'}</span>${esc(t)}`;msgs.appendChild(d);msgs.scrollTop=msgs.scrollHeight}
+function dataTask(a,domain,cmd){if(domain==='선수 문답'&&LIVE.on)return liveQA(a,cmd);return queue(a,async()=>{
+  await say(a,'알겠습니다! 데이터실 다녀올게요',1100);await goTo(a,...P.data);await say(a,`${domain} 연결 확인 중…`,1700);
+  const conn=S.progs.filter(p=>p.cat===domain&&p.type!=='A');
+  await goTo(a,...P.boss);
+  const msg=conn.length?`${domain} 연결이 등록돼 있지만 아직 실제 검증이 안 돼서 데이터를 불러오지 못했어요.`:`${domain} 데이터에 아직 연결되지 않아 조회하지 못했어요. 숫자를 지어내지 않고 '연결 필요'로 보고드립니다.`;
+  await say(a,'보고드립니다! 연결이 필요해요',1500);post(a,msg+`\n다음 단계: 프로그램 탭에서 '${domain}' 읽기 전용 연결(B)을 등록하고 실제 데이터 연결을 검증해야 합니다.`);
+  log(a,cmd,'연결 필요',`${domain} 미연결`);await goDesk(a)})}
+function sysCheck(a,cmd){return queue(a,async()=>{
+  await say(a,'전체 점검 시작합니다',1100);await goTo(a,...P.data);await say(a,'서버랙 확인 중…',1800);
+  let st=true;try{localStorage.setItem(KEY+'-t','1');localStorage.removeItem(KEY+'-t')}catch(e){st=false}
+  const lines=S.progs.map(p=>`· ${p.name}: ${p.type==='A'?'바로가기만 등록 · 접속 검사 확인 불가(이 화면은 브라우저 보안상 외부 사이트에 요청할 수 없음)':'연결 필요(검증 전)'}`);
+  const on=JOBS.filter(j=>jst(j).on).length;
+  await goTo(a,...P.boss);await say(a,'점검 결과 보고드려요',1300);
+  post(a,`점검 결과 (${stamp()} KST)\n${lines.join('\n')}\n· 오피스 저장소: ${st?'정상(이 브라우저에만 저장)':'사용 불가'}\n· 자동화: ${on}개 켜짐, 테스트 모드, 화면이 열려 있을 때만 실행\n· 선수 문답 DB: ${LIVE.on?'지도자 로그인으로 읽기 연결됨':'로그인 필요'}`);
+  log(a,cmd,'확인 불가','외부 URL 접속 검사는 클라우드 점검기 필요');await goDesk(a)})}
+function reportDraft(a,cmd,title){return queue(a,async()=>{
+  await say(a,'보고서 초안 작성할게요',1100);await goDesk(a);await say(a,'타닥타닥…',2200);
+  const k=kst(),today=`${k.mo}/${k.d} `,tl=S.logs.filter(l=>l.t.startsWith(today)),cnt={};tl.forEach(l=>cnt[l.status]=(cnt[l.status]||0)+1);
+  const body=`${title||'일일 운영 보고서'} 초안\n작성: ${k.y}.${two(k.mo)}.${two(k.d)} ${two(k.h)}:${two(k.mi)} KST · ${a.name}\n\n1. 오늘 오피스 실행 ${tl.length}건\n${Object.entries(cnt).map(([s,n])=>`   - ${s}: ${n}건`).join('\n')||'   - 없음'}\n2. 선수 문답: ${LIVE.today?`오늘 훈련 전 ${LIVE.today.sessions.PRE.submitted}/${LIVE.today.sessions.PRE.target}(${pctText(LIVE.today.sessions.PRE.rate)}), 훈련 후 ${LIVE.today.sessions.POST.submitted}/${LIVE.today.sessions.POST.target}(${pctText(LIVE.today.sessions.POST.rate)})`:(LIVE.on?'연결됨, 오늘 집계 전':'연결 필요')}\n   훈련·체중·경기 데이터: 연결 필요 (보고서에 포함하지 않음)\n3. 승인 대기: ${S.appr.filter(x=>x.st==='대기').length}건\n4. 다음 할 일: 기존 Firebase 프로젝트 읽기 전용 연결 검증`;
+  S.reps.unshift({t:stamp(),title:title||'일일 운영 보고서',body});S.reps=S.reps.slice(0,30);save();
+  await goTo(a,...P.boss);await say(a,'초안 올려드렸어요!',1300);post(a,body+`\n\n(승인·기록 탭에 저장됨)`);log(a,cmd,'성공','운영 기록 기반 초안 생성');await goDesk(a)})}
+async function meeting(){post(null,'전원 회의실로 모입니다!');
+  await Promise.all(AG.map((a,i)=>queue(a,async()=>{await goTo(a,...P.meet[i]);await say(a,['네!','도착','준비 완료','왔어요'][i%4],1400)})));
+  post(null,'회의 결과\n'+AG.map(a=>`${a.name}(${a.role}): ${['시스템관리','행정업무','일정관리'].includes(a.role)||(a.id==='a1'&&LIVE.on)?'업무 가능':'데이터 연결 필요'}`).join('\n'));
+  log(null,'전체 회의','성공','직원 9명 현황 공유');AG.forEach(a=>queue(a,()=>goDesk(a)))}
+function needAppr(a,cmd,risk,impact){return queue(a,async()=>{await goTo(a,...P.appr);await say(a,'승인함에 올려둘게요',1400);
+  S.appr.unshift({id:'r'+Date.now(),t:stamp(),ag:a.id,cmd,risk,impact,st:'대기'});save();post(a,`"${cmd}"은 대표님 승인이 필요한 업무라 실행하지 않고 승인함에 올렸어요.\n위험: ${risk}\n영향: ${impact}`);log(a,cmd,'승인 대기',risk);await goDesk(a)})}
+
+// ---------- 선수 문답 실제 연결 (읽기 전용) ----------
+const LIVE={on:false,today:null,roster:[],reader:null};
+const EXKEY=KEY+'-excluded';
+const getEx=()=>{try{return JSON.parse(localStorage.getItem(EXKEY)||'[]')}catch(e){return[]}};
+const setEx=v=>{try{localStorage.setItem(EXKEY,JSON.stringify(v))}catch(e){}};
+const todayStr=()=>{const k=kst();return `${k.y}-${two(k.mo)}-${two(k.d)}`};
+const dayKo=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}(${WD[weekday(d)]})`;
+async function reader(){if(!LIVE.reader)LIVE.reader=await import('./js/reader.js');return LIVE.reader}
+function renderLive(){const el=$('#live');
+  if(!LIVE.on){el.innerHTML=`<b>선수 문답 연결</b> <span class="pill need">로그인 필요</span><div class="sub">기존 지도자 PIN으로 로그인하면 선수관리 미니미가 문답을 <b>읽기만</b> 합니다. 새로고침하면 자동 로그아웃돼요.</div>
+    <form id="lf"><input id="lpin" type="password" inputmode="numeric" autocomplete="off" placeholder="지도자 PIN" aria-label="지도자 PIN"><button class="btn">로그인</button></form><div class="sub" id="lmsg" role="status"></div>`;
+    $('#lf').onsubmit=async e=>{e.preventDefault();const pin=$('#lpin').value.trim();$('#lpin').value='';$('#lmsg').textContent='연결 중…';
+      try{const R=await reader();await R.login(FIREBASE_CONFIG,pin);LIVE.on=true;log(byId('a1'),'선수 문답 DB 연결','성공','지도자 로그인, 읽기 전용');renderLive();renderProgs();renderStats();
+        post(byId('a1'),'선수 문답 DB에 읽기 전용으로 연결됐어요. 오늘 현황부터 확인할게요.');liveQA(byId('a1'),'오늘 참여율')}
+      catch(err){const R=LIVE.reader;$('#lmsg').textContent=R?R.explain(err):'연결 모듈을 불러오지 못했어요(인터넷 확인).';log(byId('a1'),'선수 문답 DB 연결','연결 필요',R?R.explain(err):'모듈 로드 실패')}};
+    return}
+  const ex=getEx(),names=LIVE.roster.map(p=>p.name);
+  el.innerHTML=`<b>선수 문답 연결</b> <span class="pill okc">읽기 전용 연결됨</span> <button class="btn ghost sm" id="lout" type="button">로그아웃</button>
+    <div class="sub">명단 ${names.length?names.length-ex.filter(n=>names.includes(n)).length+'명 집계':'(첫 조회 후 표시)'}${ex.length?` · 제외 ${ex.length}명`:''}</div>
+    ${names.length?`<details><summary>집계에서 뺄 선수 선택 (이 기기에만 저장)</summary><div class="exl">${names.map(n=>`<label><input type="checkbox" data-ex="${esc(n)}" ${ex.includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div></details>`:''}`;
+  $('#lout').onclick=async()=>{const R=await reader();await R.logout();LIVE.on=false;LIVE.today=null;LIVE.roster=[];renderLive();renderProgs();renderStats();post(byId('a1'),'로그아웃했어요. 화면에 있던 선수 데이터도 지웠습니다.')};
+  el.querySelectorAll('[data-ex]').forEach(c=>c.onchange=()=>{const v=new Set(getEx());c.checked?v.add(c.dataset.ex):v.delete(c.dataset.ex);setEx([...v]);renderLive()})}
+function fmtDay(d,withNames){const L=[`${dayKo(d.date)}${d.teamRest?' · 팀 휴식일':''}`];
+  for(const s of SESSIONS){const x=d.sessions[s];
+    L.push(`  ${SESSION_KO[s]}: 제출 ${x.submitted}/${x.target} (${pctText(x.rate)})${x.drafting.length?` · 작성 중 ${x.drafting.length}`:''}${x.missing.length?` · 미입력 ${x.missing.length}`:''}`);
+    if(withNames){if(x.missing.length)L.push(`    미입력: ${x.missing.join(', ')}`);if(x.drafting.length)L.push(`    작성 중: ${x.drafting.join(', ')}`);if(x.excused.length)L.push(`    제외: ${x.excused.join(', ')}`)}}
+  return L.join('\n')}
+function liveQA(a,cmd){return queue(a,async()=>{
+  const R=await reader();if(!R.isSignedIn()){LIVE.on=false;renderLive();post(a,'로그인이 풀렸어요. 다시 로그인해 주세요.');log(a,cmd,'연결 필요','세션 만료');return}
+  const today=todayStr(),per=periodFor(cmd,today),dates=datesBetween(per.start,per.end);
+  await say(a,'문답 확인하러 갈게요!',1000);await goTo(a,...P.data);a.seated=false;say(a,`${per.label} 기록 읽는 중…`,1500);
+  let data;try{data=await R.loadRange(per.start,per.end,dates)}catch(err){await goTo(a,...P.boss);post(a,'데이터를 읽지 못했어요: '+R.explain(err));log(a,cmd,'실패',R.explain(err));await goDesk(a);return}
+  LIVE.roster=data.profiles.slice().sort((x,y)=>x.name.localeCompare(y.name,'ko'));
+  const ex=getEx(),days=dates.map(d=>computeDay({date:d,profiles:data.profiles,records:data.records,drafts:data.drafts,rest:data.rest[d],excluded:ex}));
+  if(dates.includes(today))LIVE.today=days[days.length-1];
+  renderLive();renderStats();
+  await wait(600);await goTo(a,...P.boss);
+  const missOnly=/미입력|안 한|안한|빠진|누락/.test(cmd);
+  const wantsAnalysis=/분석|반복|문제|목표|변화/.test(cmd);
+  let msg;
+  if(days.length===1){msg=`${per.label} 문답 현황\n`+fmtDay(days[0],true)}
+  else{const sm=summarizeDays(days);msg=`${per.label} 문답 현황 (${dayKo(per.start)}~${dayKo(per.end)})\n전체 제출 ${sm.submitted}/${sm.target} (${pctText(sm.rate)})\n`+days.map(d=>fmtDay(d,false)).join('\n')+(sm.topMissing.length?`\n\n미입력이 많은 선수\n`+sm.topMissing.slice(0,missOnly?20:8).map(([n,c])=>`  ${n}: ${c}회`).join('\n'):'')}
+  const extra=days.reduce((s,d)=>s+d.sessions.PRE.outsideRoster+d.sessions.POST.outsideRoster,0);
+  if(extra)msg+=`\n\n참고: 명단(athleteProfiles)에 없는 선수 기록 ${extra}건은 집계에서 뺐어요.`;
+  if(per.end===today&&!missOnly)msg+=`\n\n※ 오늘 훈련 전에는 훈련 후 문답이 미입력으로 보이는 게 정상이에요.`;
+  if(wantsAnalysis)msg='답변 내용 분석(반복 문제·목표 변화)은 아직 만들지 않았어요. 지금은 참여 현황만 보고드려요.\n\n'+msg;
+  await say(a,'보고드립니다!',1200);post(a,msg);
+  const d0=days[days.length-1];log(a,cmd,'성공',`${per.label} 훈련 전 ${pctText(d0.sessions.PRE.rate)} · 후 ${pctText(d0.sessions.POST.rate)} (이름은 기록에 저장 안 함)`);
+  await goDesk(a)})}
+const has=(t,ws)=>ws.some(w=>t.includes(w));
+function command(t){post(null,t,true);const s=t.replace(/\s+/g,' ').toLowerCase();
+  if(has(s,['결제','유료','요금제','블레이즈','blaze'])){post(null,'유료 서비스 활성화는 기본 금지 업무예요. 실행하지 않았습니다.');log(null,t,'차단','유료 서비스');return}
+  if(has(s,['삭제','초기화','지워'])&&!has(s,['프로그램'])){post(null,'선수 원본 데이터 삭제·초기화는 기본 금지 업무예요. 실행하지 않았습니다.');log(null,t,'차단','데이터 삭제 금지');return}
+  if(has(s,['비밀번호','api key','키 알려','토큰'])){post(null,'인증정보는 화면에 표시하지 않아요.');log(null,t,'차단','인증정보 보호');return}
+  if(has(s,['배포','덮어']))return needAppr(byId('a9'),t,'운영 페이지가 바뀔 수 있음','선수·지도자 페이지');
+  if(has(s,['발송','보내','전송']))return needAppr(byId('a6'),t,'외부로 문서가 나감','수신자');
+  if(has(s,['권한']))return needAppr(byId('a5'),t,'접근 권한 변경','전체 시스템');
+  if(has(s,['수정해','변경해','바꿔'])&&has(s,['데이터','기록','계획','평가']))return needAppr(byId('a9'),t,'운영 데이터 변경','기존 Firebase');
+  if(has(s,['회의','모여','전원']))return meeting();
+  if(has(s,['프로그램 추가','프로그램 등록','새로운 웹','새 프로그램'])){tab('prog');$('#pn').focus();post(byId('a5'),'프로그램 탭에서 이름·URL·연결 유형을 입력해 주세요.');return}
+  if(has(s,['점검','상태','오류','에러','접속','고장'])&&!has(s,['저장 오류']))return sysCheck(byId('a5'),t);
+  if(has(s,['자동화','예약','스케줄'])){const a=byId('a7');return queue(a,async()=>{await goTo(a,...P.boss);const l=JOBS.filter(j=>jst(j).on).map(j=>({j,n:nextRun(j)})).sort((x,y)=>x.n.sort-y.n.sort).slice(0,5);
+      post(a,'다음 자동화 일정(테스트 모드)\n'+l.map(x=>`· ${x.n.label} ${x.j.name} — ${byId(x.j.ag).name}`).join('\n'));await say(a,'일정 보고 끝!',1200);log(a,t,'성공','자동화 일정 안내');await goDesk(a)})}
+  if(has(s,['보고서','브리핑','pdf','엑셀','정리해'])&&!has(s,['훈련 내용']))return reportDraft(byId('a6'),t,has(s,['주간'])?'주간 코칭 보고서':has(s,['월간'])?'월간 종합 분석':'일일 운영 보고서');
+  const RL=[[['참여율','미입력','문답','답변','선수별','목표','만다라트','신규 선수'],'a1','선수 문답'],[['수영','펜싱','레이저런','훈련'],'a2','훈련일지'],[['체중','몸무게'],'a3','체중관리'],[['경기','대회 기록','기록','성적'],'a4','경기 기록'],[['일정','캘린더','대회'],'a7','일정'],[['조식','급식','식단'],'a7','급식'],[['콘텐츠','인스타','캡션','캐러셀','플레이프루프','펄스'],'a8','콘텐츠']];
+  for(const[ws,id,dom]of RL)if(has(s,ws))return dataTask(byId(id),dom,t);
+  if(has(s,['코드','버그','저장 오류','원인'])){const a=byId('a9');return queue(a,async()=>{await goTo(a,...P.boss);await say(a,'소스코드가 필요해요',1500);post(a,'원인을 찾으려면 기존 프로그램 소스 폴더를 연결해야 해요. 아직 소스에 접근하지 못해 분석을 실행하지 않았습니다.');log(a,t,'연결 필요','소스코드 미연결');await goDesk(a)})}
+  post(null,'아직 이해하지 못한 명령이에요. 실행하지 않았습니다. 아래 예시처럼 말씀해 주세요.');log(null,t,'지원 안 함','규칙에 없는 명령')}
+$('#cmdf').addEventListener('submit',e=>{e.preventDefault();const v=$('#cmdi').value.trim();if(!v)return;$('#cmdi').value='';command(v)});
+const EX=['이번 주 선수 문답 참여율 알려줘','입력하지 않은 선수 확인해 줘','지난달 수영 훈련량 비교해 줘','프로그램 전체 점검해 줘','오늘 보고서 만들어 줘','자동화 일정 알려줘','전원 회의실로 모여','지도자 페이지 배포해 줘'];
+$('#chips').innerHTML=EX.map(x=>`<button type="button">${x}</button>`).join('');
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('button');b&&command(b.textContent)});
+
+function tab(t){document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id==='p-'+t))}
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');b&&tab(b.dataset.t)});
+
+$('#rname').onclick=()=>{const old=AG.map(a=>a.name);randomNames();applyNames();renderStaff();renderJobs();
+  post(null,'직원 이름이 바뀌었어요.\n'+AG.map((a,i)=>`${a.no} ${a.role}: ${old[i]} → ${a.name}`).join('\n'));
+  AG.forEach(a=>{if(!a.busy)say(a,`이제 ${a.name}입니다!`,1800)})};
+renderLive();renderStaff();renderJobs();renderProgs();renderLog();renderStats();setInterval(renderJobs,60000);
+post(null,'미니미 오피스 연결판이 열렸어요.\n위의 "선수 문답 연결"에서 지도자 PIN으로 로그인하면 선수관리 미니미가 실제 문답 현황을 읽어 와요. 다른 업무(훈련일지·체중·경기)는 아직 연결 전이라 "연결 필요"로 보고합니다.');
+}
+</script>
+</body>
+</html>
