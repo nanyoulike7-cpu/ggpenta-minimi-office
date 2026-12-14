@@ -1,6 +1,7 @@
 // GGPENTA 미니미 오피스 — 읽기 전용 Firebase 연결
 // 이 파일은 읽기 함수만 불러온다. 저장·수정·삭제 함수는 일부러 넣지 않았다 (tests/stats.test.mjs가 검사).
-// 로그인은 기존 지도자 페이지와 같은 지도자 계정을 쓰고, 세션은 메모리에만 둔다(새로고침하면 로그아웃).
+// 로그인은 기존 지도자 페이지와 같은 지도자 계정을 쓴다. 기본은 메모리에만 두고(새로고침하면 로그아웃),
+// '로그인 유지'를 고른 기기에서만 브라우저에 로그인 상태를 남긴다.
 const V = '11.0.2';
 const BASE = `https://www.gstatic.com/firebasejs/${V}/`;
 const COACH_EMAIL = 'coach@ggpenta.local';
@@ -15,13 +16,13 @@ async function boot(cfg) {
   ]);
   app = A.getApps().find(a => a.name === 'ggpenta-office-readonly') || A.initializeApp(cfg, 'ggpenta-office-readonly');
   auth = AU.getAuth(app);
-  await AU.setPersistence(auth, AU.inMemoryPersistence);
   db = FS.getFirestore(app);
 }
 
-export async function login(cfg, pin) {
+export async function login(cfg, pin, remember = false) {
   if (!/^\d{4,12}$/.test(String(pin || ''))) throw new Error('PIN 숫자를 확인해 주세요.');
   await boot(cfg);
+  await AU.setPersistence(auth, remember ? AU.browserLocalPersistence : AU.inMemoryPersistence);
   await AU.signInWithEmailAndPassword(auth, COACH_EMAIL, `GGPENTA-COACH-${pin}-2026`);
   if (String(auth.currentUser?.email || '').toLowerCase() !== COACH_EMAIL) {
     await AU.signOut(auth);
@@ -35,6 +36,13 @@ export async function logout() {
 }
 
 export const isSignedIn = () => !!auth?.currentUser;
+
+// '로그인 유지'로 남아 있는 지도자 로그인이 있으면 다시 연결한다.
+export async function resume(cfg) {
+  await boot(cfg);
+  await auth.authStateReady();
+  return String(auth.currentUser?.email || '').toLowerCase() === COACH_EMAIL;
+}
 
 // 기간 데이터 읽기: 필요한 최소 필드만 남기고 답변 본문은 버린다.
 export async function loadRange(start, end, dates) {
